@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mouse Tracker</title>
+    <style>
+        :root {
+            --background: #282C34;
+        }
+
+        body {
+            overflow: hidden;
+        }
+
+        main {
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .tracker-panel {
+            background: var(--background);
+            width: 100vw;
+            flex-grow: 1;
+        }
+
+        .tip-panel {
+            display: flex;
+            justify-content: space-between;
+            background: hsl(0, 0%, 70%);
+            flex-basis: 2rem;
+            padding: 2px 12px;
+        }
+
+        .point {
+            position: absolute;
+            height: 12px;
+            width: 12px;
+            border-radius: 100%;
+            background: #EF596E;
+            transform: translate(-50%, -50%);
+        }
+
+        a {
+            color: hsl(350, 100%, 40%);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0px;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <canvas class="tracker-panel"></canvas>
+        <div class="tip-panel">
+            <p class="context"></p>
+            <a class="download-a"></a>
+        </div>
+        <span class="point"></span>
+    </main>
+
+    <script>
+        let trackRecords = []
+        let track = []
+
+        const tipPanel = document.querySelector(".tip-panel")
+        const pointElem = document.querySelector(".point")
+        const canvas = document.querySelector(".tracker-panel")
+        const ctx = canvas.getContext("2d")
+
+        const style = getComputedStyle(canvas)
+        const height = parseFloat(style.height)
+        const width = parseFloat(style.width)
+        const scale = window.devicePixelRatio || 1
+
+        canvas.height = height * scale
+        canvas.width = width * scale
+        tipPanel.querySelector("p").innerText = "按 space 開始追蹤"
+
+        let pointX = 0
+        let pointY = 0
+        function randomPoint() {
+            pointX = Math.random() * width
+            pointY = Math.random() * height
+        }
+
+        function drawPoint() {
+            pointElem.style.left = pointX + "px"
+            pointElem.style.top = pointY + "px"
+        }
+
+        function updatePoint() {
+            randomPoint()
+            drawPoint()
+        }
+
+        let tracking = false
+        let prevX = 0
+        let prevY = 0
+        function startTrack(x, y) {
+            prevX = x
+            prevY = y
+            tracking = true
+            updatePoint()
+            tipPanel.querySelector("p").innerText = "追蹤開始"
+        }
+
+        function updatePos(x, y) {
+            track.push({time: Date.now(), x, y, event: "movement"})
+
+            ctx.beginPath()
+            ctx.moveTo(prevX * scale, prevY * scale)
+            ctx.lineTo(x * scale, y * scale)
+
+            prevX = x
+            prevY = y
+
+            ctx.lineWidth = 1 * scale
+            ctx.strokeStyle = "#ABB2BF"
+            ctx.stroke()
+        }
+
+        function endTrack() {
+            tracking = false
+            clearCanvas()
+
+            tipPanel.querySelector("p").innerText = "按 space 開始追蹤"
+            const a = tipPanel.querySelector("a")
+            a.innerText = "下載紀錄"
+
+            const blob = new Blob([JSON.stringify(trackRecords)], { type: 'text/plain' })
+            a.download = `${new Date}-record.json`
+            a.href = window.URL.createObjectURL(blob)
+
+            trackRecords = []
+        }
+
+        function clearCanvas() {
+            ctx.clearRect(
+                0, 0, canvas.width * scale, canvas.height * scale
+            )
+        }
+
+        function saveTrack() {
+            const record = {
+                target: {
+                    x: pointElem.offsetLeft,
+                    y: pointElem.offsetTop,
+                    height: pointElem.clientHeight,
+                    width: pointElem.clientWidth,
+                    description: "A 12x12 px circle, with coordinates positioned at the center."
+                },
+                track
+            }
+            trackRecords.push(record)
+            console.log(record)
+        }
+
+        document.addEventListener("keydown", event => {
+            if (event.keyCode !== 32) { return }
+            if (tracking) {
+                endTrack()
+            }
+            else {
+                startTrack(event.x, event.y)
+            }
+        })
+
+        function posInCanvas(x, y) {
+            return (
+                0 <= event.x
+                && event.x <= canvas.clientWidth
+                && 0 <= event.y
+                && event.y <= canvas.clientHeight
+            )
+        }
+
+        document.body.addEventListener("mousemove", event => {
+            if (!tracking) { return }
+            if (!posInCanvas(event.x, event.y)) { return }
+            updatePos(event.x, event.y)
+        })
+
+        document.body.addEventListener("click", event => {
+            if (!posInCanvas(event.x, event.y)) { return }
+            if (!tracking) { return }
+
+            track.push({time: Date.now(), x: event.x, y: event.y, event: "click"})
+            if (event.target === pointElem) {
+                saveTrack()
+                track = []
+                clearCanvas()
+                updatePoint()
+            }
+        })
+    </script>
+</body>
+</html>
